@@ -85,8 +85,11 @@ def login(page) -> None:
     page.fill("#ctl00_cphPrincipal_ctrlAcceso_txtAnyo", os.environ["CITA_DOB_YEAR"])
     page.fill("#ctl00_cphPrincipal_ctrlAcceso_txtDocumento", os.environ["CITA_NIE"])
     page.click("#ctl00_lnkAcceso")
-    page.wait_for_load_state("networkidle")
+    page.wait_for_load_state("load")
+    page.wait_for_timeout(2000)
     if "ProfesionalesCita" not in page.url:
+        body_text = page.locator("body").inner_text()
+        print(f"DEBUG login failure body text:\n{body_text}", file=sys.stderr)
         raise RuntimeError(f"Login did not reach Profesionales page, landed on {page.url}")
 
 
