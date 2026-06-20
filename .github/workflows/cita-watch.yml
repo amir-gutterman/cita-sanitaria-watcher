@@ -2,7 +2,7 @@ name: Check earlier cita slots
 
 on:
   schedule:
-    - cron: "0 */2 * * *"
+    - cron: "*/15 * * * *"
   workflow_dispatch: {}
 
 permissions:
@@ -14,16 +14,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check if armed
+        id: armed_check
+        run: |
+          ARMED=$(jq -r '.armed // false' state.json)
+          echo "armed=$ARMED" >> "$GITHUB_OUTPUT"
+          echo "Watcher armed: $ARMED"
+
       - uses: actions/setup-python@v5
+        if: steps.armed_check.outputs.armed == 'true'
         with:
           python-version: "3.12"
 
       - name: Install dependencies
+        if: steps.armed_check.outputs.armed == 'true'
         run: |
           pip install -r requirements.txt
           playwright install --with-deps chromium
 
       - name: Run watcher
+        if: steps.armed_check.outputs.armed == 'true'
         env:
           CITA_CIPA: ${{ secrets.CITA_CIPA }}
           CITA_DOB_DAY: ${{ secrets.CITA_DOB_DAY }}
@@ -37,9 +47,10 @@ jobs:
         run: python watcher.py
 
       - name: Commit updated state
+        if: steps.armed_check.outputs.armed == 'true'
         run: |
           git config user.name "cita-watcher-bot"
           git config user.email "actions@users.noreply.github.com"
           git add state.json
           git diff --staged --quiet || git commit -m "Update notification state [skip ci]"
-          git push
+          git diff --staged --quiet || git push

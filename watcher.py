@@ -115,25 +115,27 @@ def click_ajax(page, selector_or_locator) -> None:
     page.wait_for_timeout(1000)
 
 
-def check_category(page, category: str, button_selector: str) -> dict | None:
-    """Returns a dict describing an earlier-slot finding, or None."""
+def check_category(page, category: str, button_selector: str) -> dict:
+    """Returns {"appointment_exists": bool, "finding": dict|None}."""
     page.goto(f"{BASE_URL}/Forms/ProfesionalesCita.aspx", wait_until="networkidle")
     click_and_wait(page, button_selector)
     print(f"[{category}] after click, url={page.url}", file=sys.stderr)
 
+    no_appointment = {"appointment_exists": False, "finding": None}
+
     if "ConsultaCita" not in page.url:
         print(f"[{category}] no confirmed appointment (redirected away from ConsultaCita).", file=sys.stderr)
-        return None
+        return no_appointment
 
     body_text = page.locator("body").inner_text()
     if "Tiene cita" not in body_text:
         print(f"[{category}] 'Tiene cita' not present in body text.", file=sys.stderr)
-        return None
+        return no_appointment
 
     current_dt = parse_spanish_datetime(body_text)
     if current_dt is None:
         print(f"[{category}] Could not parse current appointment date, skipping.", file=sys.stderr)
-        return None
+        return {"appointment_exists": True, "finding": None}
     print(f"[{category}] current appointment parsed as {current_dt}", file=sys.stderr)
 
     is_telefonica = "consulta telefónica" in body_text.lower()
@@ -158,7 +160,7 @@ def check_category(page, category: str, button_selector: str) -> dict | None:
         click_ajax(page, proxima_btn)
     except PWTimeout:
         print(f"[{category}] 'Buscar' (próxima cita) button not found, skipping.", file=sys.stderr)
-        return None
+        return {"appointment_exists": True, "finding": None}
 
     slot_buttons = page.get_by_role("button", name=re.compile(r"\d{1,2}:\d{2}$"))
     count = slot_buttons.count()
@@ -173,21 +175,28 @@ def check_category(page, category: str, button_selector: str) -> dict | None:
 
     if earliest is None:
         print(f"[{category}] no parseable earliest slot found.", file=sys.stderr)
-        return None
+        return {"appointment_exists": True, "finding": None}
 
     print(f"[{category}] earliest={earliest} current={current_dt}", file=sys.stderr)
+    finding = None
     if earliest < current_dt:
-        return {
+        finding = {
             "category": category,
             "current": current_dt,
             "earliest_available": earliest,
         }
-    return None
+    return {"appointment_exists": True, "finding": finding}
 
 
 def main() -> int:
     state = load_state()
+
+    if not state.get("armed"):
+        print("Watcher is not armed (no active appointment to monitor). Exiting.", file=sys.stderr)
+        return 0
+
     findings = []
+    any_appointment_exists = False
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True, args=["--disable-blink-features=AutomationControlled"])
@@ -211,10 +220,18 @@ def main() -> int:
             except Exception as exc:  # noqa: BLE001 - keep going across categories
                 print(f"[{category}] error: {exc}", file=sys.stderr)
                 continue
-            if result:
-                findings.append(result)
+            if result["appointment_exists"]:
+                any_appointment_exists = True
+            if result["finding"]:
+                findings.append(result["finding"])
 
         browser.close()
+
+    if not any_appointment_exists:
+        print("No appointment found in any watched category. Disarming watcher.", file=sys.stderr)
+        state["armed"] = False
+        save_state(state)
+        return 0
 
     for f in findings:
         key = f["category"]
