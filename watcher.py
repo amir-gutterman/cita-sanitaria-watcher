@@ -24,9 +24,6 @@ STATE_PATH = Path(__file__).parent / "state.json"
 
 CATEGORIES = {
     "Medicina de Familia/Pediatría": "#ctl00_cphPrincipal_btnMedico",
-    "Enfermería": "#ctl00_cphPrincipal_btnEnfermeria",
-    "Trabajo social": "#ctl00_cphPrincipal_btnTrabajoSocial",
-    "Odontología": "#ctl00_cphPrincipal_btnOdontologia",
 }
 
 MONTHS_ES = {
