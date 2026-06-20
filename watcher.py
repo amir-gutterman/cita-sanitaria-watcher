@@ -12,7 +12,7 @@ import json
 import os
 import re
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import requests
@@ -22,12 +22,12 @@ BASE_URL = "https://www.citaprevia.sanidadmadrid.org"
 LOGIN_URL = f"{BASE_URL}/Forms/Acceso.aspx"
 STATE_PATH = Path(__file__).parent / "state.json"
 
-CATEGORIES = [
-    "Medicina de Familia/Pediatría",
-    "Enfermería",
-    "Trabajo social",
-    "Odontología",
-]
+CATEGORIES = {
+    "Medicina de Familia/Pediatría": "#ctl00_cphPrincipal_btnMedico",
+    "Enfermería": "#ctl00_cphPrincipal_btnEnfermeria",
+    "Trabajo social": "#ctl00_cphPrincipal_btnTrabajoSocial",
+    "Odontología": "#ctl00_cphPrincipal_btnOdontologia",
+}
 
 MONTHS_ES = {
     "enero": 1, "febrero": 2, "marzo": 3, "abril": 4, "mayo": 5, "junio": 6,
@@ -84,47 +84,66 @@ def login(page) -> None:
     page.fill("#ctl00_cphPrincipal_ctrlAcceso_txtMes", os.environ["CITA_DOB_MONTH"])
     page.fill("#ctl00_cphPrincipal_ctrlAcceso_txtAnyo", os.environ["CITA_DOB_YEAR"])
     page.fill("#ctl00_cphPrincipal_ctrlAcceso_txtDocumento", os.environ["CITA_NIE"])
-    page.click("#ctl00_lnkAcceso")
-    page.wait_for_load_state("load")
-    page.wait_for_timeout(2000)
+    with page.expect_navigation():
+        page.click("#ctl00_cphPrincipal_ctrlAcceso_btnEntrar_btnBoton")
+    page.wait_for_load_state("networkidle")
     if "ProfesionalesCita" not in page.url:
         body_text = page.locator("body").inner_text()
         print(f"DEBUG login failure body text:\n{body_text}", file=sys.stderr)
         raise RuntimeError(f"Login did not reach Profesionales page, landed on {page.url}")
 
 
-def check_category(page, category: str) -> dict | None:
-    """Returns a dict describing an earlier-slot finding, or None."""
-    page.goto(f"{BASE_URL}/Forms/ProfesionalesCita.aspx", wait_until="networkidle")
-    link = page.get_by_text(category, exact=False).first
-    if link.count() == 0:
-        return None
-    link.click()
+def click_and_wait(page, selector_or_locator) -> None:
+    """Click a button/link that triggers a full ASP.NET postback navigation (URL changes)."""
+    locator = (
+        page.locator(selector_or_locator)
+        if isinstance(selector_or_locator, str)
+        else selector_or_locator
+    )
+    with page.expect_navigation():
+        locator.first.click()
     page.wait_for_load_state("networkidle")
 
+
+def click_ajax(page, selector_or_locator) -> None:
+    """Click a button/link handled by an ASP.NET UpdatePanel (no URL change)."""
+    locator = (
+        page.locator(selector_or_locator)
+        if isinstance(selector_or_locator, str)
+        else selector_or_locator
+    )
+    locator.first.click()
+    page.wait_for_timeout(500)
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(1000)
+
+
+def check_category(page, category: str, button_selector: str) -> dict | None:
+    """Returns a dict describing an earlier-slot finding, or None."""
+    page.goto(f"{BASE_URL}/Forms/ProfesionalesCita.aspx", wait_until="networkidle")
+    click_and_wait(page, button_selector)
+    print(f"[{category}] after click, url={page.url}", file=sys.stderr)
+
     if "ConsultaCita" not in page.url:
-        # No confirmed appointment in this category (site redirected to booking flow).
+        print(f"[{category}] no confirmed appointment (redirected away from ConsultaCita).", file=sys.stderr)
         return None
 
     body_text = page.locator("body").inner_text()
     if "Tiene cita" not in body_text:
+        print(f"[{category}] 'Tiene cita' not present in body text.", file=sys.stderr)
         return None
 
     current_dt = parse_spanish_datetime(body_text)
     if current_dt is None:
         print(f"[{category}] Could not parse current appointment date, skipping.", file=sys.stderr)
         return None
+    print(f"[{category}] current appointment parsed as {current_dt}", file=sys.stderr)
 
     is_telefonica = "consulta telefónica" in body_text.lower()
 
-    cambiar_anular_btn = page.get_by_role("link", name=re.compile("Cambiar.*Anular", re.IGNORECASE))
-    if cambiar_anular_btn.count() == 0:
-        cambiar_anular_btn = page.locator("text=Cambiar / Anular cita")
-    cambiar_anular_btn.first.click()
-    page.wait_for_load_state("networkidle")
+    click_and_wait(page, "#ctl00_cphPrincipal_btnCambiarAnularCita")
 
-    page.get_by_role("button", name=re.compile("^Cambiar$")).first.click()
-    page.wait_for_load_state("networkidle")
+    click_ajax(page, page.locator("input[type=submit][value=Cambiar]"))
 
     agenda_radio = page.locator("input[type=radio][id*=rdbAgenda]").first
     if agenda_radio.count() and not agenda_radio.is_checked():
@@ -134,28 +153,32 @@ def check_category(page, category: str) -> dict | None:
     modality_link_name = "Telefónica" if is_telefonica else "Presencial"
     modality_link = page.get_by_role("link", name=modality_link_name)
     if modality_link.count():
-        modality_link.first.click()
-        page.wait_for_load_state("networkidle")
+        click_ajax(page, modality_link)
 
     try:
-        page.get_by_role("button", name=re.compile("próxima", re.IGNORECASE)).first.click(timeout=10_000)
-        page.wait_for_load_state("networkidle")
+        proxima_btn = page.locator("#ctl00_cphPrincipal_btnBuscarSelecTipoCita_btnBoton")
+        proxima_btn.wait_for(state="visible", timeout=10_000)
+        click_ajax(page, proxima_btn)
     except PWTimeout:
-        print(f"[{category}] 'Búsqueda de la cita más próxima' button not found, skipping.", file=sys.stderr)
+        print(f"[{category}] 'Buscar' (próxima cita) button not found, skipping.", file=sys.stderr)
         return None
 
     slot_buttons = page.get_by_role("button", name=re.compile(r"\d{1,2}:\d{2}$"))
     count = slot_buttons.count()
+    print(f"[{category}] found {count} slot buttons.", file=sys.stderr)
     earliest = None
     for i in range(count):
-        text = slot_buttons.nth(i).inner_text()
+        text = slot_buttons.nth(i).get_attribute("value") or slot_buttons.nth(i).inner_text()
         dt = parse_spanish_datetime(text)
+        print(f"[{category}] slot text={text!r} parsed={dt}", file=sys.stderr)
         if dt and (earliest is None or dt < earliest):
             earliest = dt
 
     if earliest is None:
+        print(f"[{category}] no parseable earliest slot found.", file=sys.stderr)
         return None
 
+    print(f"[{category}] earliest={earliest} current={current_dt}", file=sys.stderr)
     if earliest < current_dt:
         return {
             "category": category,
@@ -185,9 +208,9 @@ def main() -> int:
         page = context.new_page()
         login(page)
 
-        for category in CATEGORIES:
+        for category, button_selector in CATEGORIES.items():
             try:
-                result = check_category(page, category)
+                result = check_category(page, category, button_selector)
             except Exception as exc:  # noqa: BLE001 - keep going across categories
                 print(f"[{category}] error: {exc}", file=sys.stderr)
                 continue
@@ -214,7 +237,7 @@ def main() -> int:
         state[key] = {
             "earliest_available": new_earliest_iso,
             "current": f["current"].isoformat(),
-            "notified_at": datetime.utcnow().isoformat(),
+            "notified_at": datetime.now(timezone.utc).isoformat(),
         }
 
     save_state(state)
