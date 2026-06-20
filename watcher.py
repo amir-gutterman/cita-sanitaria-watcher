@@ -245,7 +245,8 @@ def main() -> int:
             f"{f['category']}.\n"
             f"Cita actual: {f['current'].strftime('%d/%m/%Y %H:%M')}\n"
             f"Hueco disponible: {f['earliest_available'].strftime('%d/%m/%Y %H:%M')}\n"
-            f"Entra en citaprevia.sanidadmadrid.org para cambiarla manualmente."
+            f"Entra en la app para cambiarla manualmente: "
+            f"https://play.google.com/store/apps/details?id=org.madrid.citasanitaria"
         )
         send_whatsapp(body)
         state[key] = {
