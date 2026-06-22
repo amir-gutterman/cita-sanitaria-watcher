@@ -3,19 +3,20 @@ Cita Sanitaria Madrid watcher.
 
 Logs into citaprevia.sanidadmadrid.org for one patient, walks every professional
 category that has a confirmed appointment, opens the "Cambiar cita" flow, and reads
-the earliest slot the site offers via "Búsqueda de la cita más próxima". If that
-slot is earlier than the patient's current appointment, sends a WhatsApp notification
-via Twilio. Never clicks a slot button — read-only, notify-only.
+the earliest slot the site offers via "Búsqueda de la cita más próxima". If any slot
+is earlier than the patient's current appointment, emails a notification via Gmail
+SMTP. Never clicks a slot button — read-only, notify-only.
 """
 
 import json
 import os
 import re
+import smtplib
 import sys
 from datetime import datetime, timezone
+from email.mime.text import MIMEText
 from pathlib import Path
 
-import requests
 from playwright.sync_api import sync_playwright, TimeoutError as PWTimeout
 
 BASE_URL = "https://www.citaprevia.sanidadmadrid.org"
@@ -59,19 +60,20 @@ def save_state(state: dict) -> None:
     STATE_PATH.write_text(json.dumps(state, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
 
 
-def send_whatsapp(body: str) -> None:
-    sid = os.environ["TWILIO_ACCOUNT_SID"]
-    token = os.environ["TWILIO_AUTH_TOKEN"]
-    from_number = os.environ["TWILIO_WHATSAPP_FROM"]
-    to_number = os.environ["TWILIO_WHATSAPP_TO"]
-    resp = requests.post(
-        f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json",
-        auth=(sid, token),
-        data={"From": from_number, "To": to_number, "Body": body},
-        timeout=30,
-    )
-    if resp.status_code >= 300:
-        raise RuntimeError(f"Twilio send failed ({resp.status_code}): {resp.text}")
+def send_email(subject: str, body: str) -> None:
+    gmail_address = os.environ["GMAIL_ADDRESS"]
+    gmail_app_password = os.environ["GMAIL_APP_PASSWORD"]
+    to_address = os.environ["NOTIFY_EMAIL_TO"]
+
+    msg = MIMEText(body, "plain", "utf-8")
+    msg["Subject"] = subject
+    msg["From"] = gmail_address
+    msg["To"] = to_address
+
+    with smtplib.SMTP("smtp.gmail.com", 587) as server:
+        server.starttls()
+        server.login(gmail_address, gmail_app_password)
+        server.sendmail(gmail_address, [to_address], msg.as_string())
 
 
 def login(page) -> None:
@@ -245,14 +247,13 @@ def main() -> int:
             f"- {dt.strftime('%d/%m/%Y %H:%M')}" for dt in f["earlier_slots"]
         )
         body = (
-            f"Cita Sanitaria Madrid: hueco(s) mas pronto(s) encontrado(s) para "
-            f"{f['category']}.\n"
+            f"Hueco(s) mas pronto(s) encontrado(s) para {f['category']}.\n"
             f"Cita actual: {f['current'].strftime('%d/%m/%Y %H:%M')}\n"
-            f"Opciones disponibles:\n{slots_text}\n"
+            f"Opciones disponibles:\n{slots_text}\n\n"
             f"Entra en la app para cambiarla manualmente: "
             f"https://play.google.com/store/apps/details?id=org.madrid.citasanitaria"
         )
-        send_whatsapp(body)
+        send_email("Cita Sanitaria Madrid: hueco mas pronto disponible", body)
         state[key] = {
             "earlier_slots": new_slots_iso,
             "current": f["current"].isoformat(),

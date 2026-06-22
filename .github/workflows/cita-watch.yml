@@ -40,10 +40,9 @@ jobs:
           CITA_DOB_MONTH: ${{ secrets.CITA_DOB_MONTH }}
           CITA_DOB_YEAR: ${{ secrets.CITA_DOB_YEAR }}
           CITA_NIE: ${{ secrets.CITA_NIE }}
-          TWILIO_ACCOUNT_SID: ${{ secrets.TWILIO_ACCOUNT_SID }}
-          TWILIO_AUTH_TOKEN: ${{ secrets.TWILIO_AUTH_TOKEN }}
-          TWILIO_WHATSAPP_FROM: ${{ secrets.TWILIO_WHATSAPP_FROM }}
-          TWILIO_WHATSAPP_TO: ${{ secrets.TWILIO_WHATSAPP_TO }}
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          NOTIFY_EMAIL_TO: ${{ secrets.NOTIFY_EMAIL_TO }}
         run: python watcher.py
 
       - name: Commit updated state
