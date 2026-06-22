@@ -165,25 +165,26 @@ def check_category(page, category: str, button_selector: str) -> dict:
     slot_buttons = page.get_by_role("button", name=re.compile(r"\d{1,2}:\d{2}$"))
     count = slot_buttons.count()
     print(f"[{category}] found {count} slot buttons.", file=sys.stderr)
-    earliest = None
+    slots = []
     for i in range(count):
         text = slot_buttons.nth(i).get_attribute("value") or slot_buttons.nth(i).inner_text()
         dt = parse_spanish_datetime(text)
         print(f"[{category}] slot text={text!r} parsed={dt}", file=sys.stderr)
-        if dt and (earliest is None or dt < earliest):
-            earliest = dt
+        if dt:
+            slots.append(dt)
 
-    if earliest is None:
-        print(f"[{category}] no parseable earliest slot found.", file=sys.stderr)
+    if not slots:
+        print(f"[{category}] no parseable slots found.", file=sys.stderr)
         return {"appointment_exists": True, "finding": None}
 
-    print(f"[{category}] earliest={earliest} current={current_dt}", file=sys.stderr)
+    earlier_slots = sorted(dt for dt in slots if dt < current_dt)
+    print(f"[{category}] earlier_slots={earlier_slots} current={current_dt}", file=sys.stderr)
     finding = None
-    if earliest < current_dt:
+    if earlier_slots:
         finding = {
             "category": category,
             "current": current_dt,
-            "earliest_available": earliest,
+            "earlier_slots": earlier_slots,
         }
     return {"appointment_exists": True, "finding": finding}
 
@@ -235,22 +236,25 @@ def main() -> int:
 
     for f in findings:
         key = f["category"]
-        last_notified = state.get(key, {}).get("earliest_available")
-        new_earliest_iso = f["earliest_available"].isoformat()
-        if last_notified == new_earliest_iso:
-            continue  # already notified about this exact slot
+        new_slots_iso = [dt.isoformat() for dt in f["earlier_slots"]]
+        last_notified_slots = state.get(key, {}).get("earlier_slots", [])
+        if new_slots_iso == last_notified_slots:
+            continue  # exact same set of options already notified
 
+        slots_text = "\n".join(
+            f"- {dt.strftime('%d/%m/%Y %H:%M')}" for dt in f["earlier_slots"]
+        )
         body = (
-            f"Cita Sanitaria Madrid: hueco mas pronto encontrado para "
+            f"Cita Sanitaria Madrid: hueco(s) mas pronto(s) encontrado(s) para "
             f"{f['category']}.\n"
             f"Cita actual: {f['current'].strftime('%d/%m/%Y %H:%M')}\n"
-            f"Hueco disponible: {f['earliest_available'].strftime('%d/%m/%Y %H:%M')}\n"
+            f"Opciones disponibles:\n{slots_text}\n"
             f"Entra en la app para cambiarla manualmente: "
             f"https://play.google.com/store/apps/details?id=org.madrid.citasanitaria"
         )
         send_whatsapp(body)
         state[key] = {
-            "earliest_available": new_earliest_iso,
+            "earlier_slots": new_slots_iso,
             "current": f["current"].isoformat(),
             "notified_at": datetime.now(timezone.utc).isoformat(),
         }
