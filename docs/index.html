@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cita Watcher</title>
+<style>
+  :root {
+    --bg:        #F2F6FA;
+    --card:      #FFFFFF;
+    --navy:      #0F2744;
+    --teal:      #0E9F7E;
+    --teal-dim:  #0C8A6D;
+    --amber:     #D97706;
+    --muted:     #6B7A8D;
+    --border:    #D8E2EE;
+    --text:      #0F2744;
+    --subtext:   #4A5E75;
+    --input-bg:  #F2F6FA;
+    --error:     #C0392B;
+    --success:   #0E9F7E;
+    --shadow:    0 2px 16px rgba(15,39,68,.10);
+    --radius:    14px;
+    --armed-glow: 0 0 0 6px rgba(14,159,126,.15);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:       #0A1929;
+      --card:     #0F2744;
+      --navy:     #E8EFF8;
+      --teal:     #10C49A;
+      --teal-dim: #0EAF89;
+      --amber:    #F59E0B;
+      --muted:    #7A9BB5;
+      --border:   #1A3352;
+      --text:     #E8EFF8;
+      --subtext:  #8BAEC8;
+      --input-bg: #0A1929;
+      --error:    #EF5350;
+      --success:  #10C49A;
+      --shadow:   0 2px 24px rgba(0,0,0,.35);
+      --armed-glow: 0 0 0 6px rgba(16,196,154,.18);
+    }
+  }
+  :root[data-theme="light"] {
+    --bg:        #F2F6FA;
+    --card:      #FFFFFF;
+    --navy:      #0F2744;
+    --teal:      #0E9F7E;
+    --teal-dim:  #0C8A6D;
+    --amber:     #D97706;
+    --muted:     #6B7A8D;
+    --border:    #D8E2EE;
+    --text:      #0F2744;
+    --subtext:   #4A5E75;
+    --input-bg:  #F2F6FA;
+    --error:     #C0392B;
+    --success:   #0E9F7E;
+    --shadow:    0 2px 16px rgba(15,39,68,.10);
+    --armed-glow: 0 0 0 6px rgba(14,159,126,.15);
+  }
+  :root[data-theme="dark"] {
+    --bg:       #0A1929;
+    --card:     #0F2744;
+    --navy:     #E8EFF8;
+    --teal:     #10C49A;
+    --teal-dim: #0EAF89;
+    --amber:    #F59E0B;
+    --muted:    #7A9BB5;
+    --border:   #1A3352;
+    --text:     #E8EFF8;
+    --subtext:  #8BAEC8;
+    --input-bg: #0A1929;
+    --error:    #EF5350;
+    --success:  #10C49A;
+    --shadow:   0 2px 24px rgba(0,0,0,.35);
+    --armed-glow: 0 0 0 6px rgba(16,196,154,.18);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 16px;
+    transition: background .25s;
+  }
+
+  .card {
+    background: var(--card);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    width: 100%;
+    max-width: 400px;
+    overflow: hidden;
+  }
+
+  /* ── Header strip ── */
+  .header {
+    background: var(--navy);
+    padding: 20px 24px 18px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .header-icon {
+    width: 36px;
+    height: 36px;
+    background: rgba(255,255,255,.10);
+    border-radius: 8px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .header-icon svg { display: block; }
+  .header-title {
+    color: #fff;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: .01em;
+    line-height: 1.2;
+  }
+  .header-sub {
+    color: rgba(255,255,255,.55);
+    font-size: 12px;
+    margin-top: 2px;
+    letter-spacing: .03em;
+    text-transform: uppercase;
+  }
+
+  /* ── Status zone ── */
+  .status-zone {
+    padding: 32px 24px 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    text-align: center;
+  }
+  .status-ring {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    border: 3px solid var(--border);
+    display: grid;
+    place-items: center;
+    position: relative;
+    transition: border-color .35s, box-shadow .35s;
+  }
+  .status-ring.armed {
+    border-color: var(--teal);
+    box-shadow: var(--armed-glow);
+  }
+  .status-ring.disarmed {
+    border-color: var(--amber);
+  }
+  .status-ring.unknown {
+    border-color: var(--muted);
+  }
+  .pulse {
+    position: absolute;
+    inset: -3px;
+    border-radius: 50%;
+    border: 3px solid var(--teal);
+    opacity: 0;
+    animation: pulse 2.2s ease-out infinite;
+  }
+  .status-ring:not(.armed) .pulse { display: none; }
+  @keyframes pulse {
+    0%   { transform: scale(1);   opacity: .55; }
+    100% { transform: scale(1.5); opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pulse { animation: none; }
+  }
+  .status-dot {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: background .35s;
+  }
+  .armed .status-dot   { background: var(--teal); }
+  .disarmed .status-dot { background: var(--amber); }
+
+  .status-label {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -.01em;
+    color: var(--text);
+    line-height: 1;
+  }
+  .status-desc {
+    font-size: 14px;
+    color: var(--subtext);
+    max-width: 260px;
+    line-height: 1.5;
+  }
+
+  /* ── Actions ── */
+  .actions {
+    padding: 0 24px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .btn {
+    width: 100%;
+    padding: 15px 20px;
+    border: none;
+    border-radius: 10px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    letter-spacing: .01em;
+    transition: opacity .15s, transform .1s, background .2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+  .btn:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
+
+  .btn-arm {
+    background: var(--teal);
+    color: #fff;
+  }
+  .btn-arm:not(:disabled):hover { background: var(--teal-dim); }
+
+  .btn-ghost {
+    background: transparent;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 500;
+    padding: 10px;
+  }
+  .btn-ghost:hover { color: var(--text); }
+
+  /* ── Toast ── */
+  .toast {
+    margin: 0 24px 20px;
+    padding: 12px 16px;
+    border-radius: 8px;
+    font-size: 13.5px;
+    line-height: 1.45;
+    display: none;
+  }
+  .toast.visible { display: block; }
+  .toast.success { background: rgba(14,159,126,.12); color: var(--success); }
+  .toast.error   { background: rgba(192,57,43,.10);  color: var(--error); }
+
+  /* ── Divider ── */
+  .divider {
+    height: 1px;
+    background: var(--border);
+    margin: 0 24px;
+  }
+
+  /* ── Setup screen ── */
+  #setup {
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .setup-title {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .setup-desc {
+    font-size: 13.5px;
+    color: var(--subtext);
+    line-height: 1.55;
+  }
+  .field label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .field input {
+    width: 100%;
+    padding: 11px 13px;
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+    background: var(--input-bg);
+    color: var(--text);
+    font-size: 13.5px;
+    font-family: monospace;
+    transition: border-color .15s;
+  }
+  .field input:focus {
+    outline: none;
+    border-color: var(--teal);
+  }
+  .btn-save {
+    background: var(--navy);
+    color: #fff;
+    padding: 13px;
+    font-size: 14px;
+  }
+  :root[data-theme="dark"] .btn-save,
+  @media (prefers-color-scheme: dark) { .btn-save { background: var(--teal); } }
+
+  /* ── Footer ── */
+  .footer {
+    padding: 14px 24px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .footer-time {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .footer-settings {
+    font-size: 12px;
+    color: var(--muted);
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 4px 0;
+    letter-spacing: .02em;
+    text-decoration: underline;
+    text-decoration-color: transparent;
+    transition: color .15s, text-decoration-color .15s;
+  }
+  .footer-settings:hover { color: var(--teal); text-decoration-color: var(--teal); }
+
+  /* Main screen hidden while setup shown */
+  #main.hidden, #setup.hidden { display: none; }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <div class="header">
+    <div class="header-icon">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M10 2C7.79 2 6 3.79 6 6v1H4.5A1.5 1.5 0 003 8.5v8A1.5 1.5 0 004.5 18h11a1.5 1.5 0 001.5-1.5v-8A1.5 1.5 0 0015.5 7H14V6c0-2.21-1.79-4-4-4zm0 1.5c1.38 0 2.5 1.12 2.5 2.5v1h-5V6c0-1.38 1.12-2.5 2.5-2.5zm0 7a1.5 1.5 0 110 3 1.5 1.5 0 010-3z" fill="rgba(255,255,255,.8)"/>
+      </svg>
+    </div>
+    <div>
+      <div class="header-title">Cita Watcher</div>
+      <div class="header-sub">Madrid Sanidad · amir-gutterman</div>
+    </div>
+  </div>
+
+  <!-- ── SETUP SCREEN ── -->
+  <div id="setup" class="hidden">
+    <div class="setup-title">First-time setup</div>
+    <div class="setup-desc">
+      Paste your GitHub personal access token. It's stored only in this browser — never sent anywhere except the GitHub API.
+    </div>
+    <div class="field">
+      <label>GitHub PAT</label>
+      <input type="password" id="pat-input" placeholder="github_pat_…" autocomplete="off" spellcheck="false">
+    </div>
+    <button class="btn btn-save" id="save-pat-btn">Save &amp; continue</button>
+  </div>
+
+  <!-- ── MAIN SCREEN ── -->
+  <div id="main" class="hidden">
+    <div class="status-zone">
+      <div class="status-ring" id="status-ring">
+        <div class="pulse"></div>
+        <div class="status-dot"></div>
+      </div>
+      <div class="status-label" id="status-label">Checking…</div>
+      <div class="status-desc" id="status-desc">Fetching current watcher state.</div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="toast" id="toast"></div>
+
+    <div class="actions">
+      <button class="btn btn-arm" id="arm-btn" disabled>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a5 5 0 100 10A5 5 0 008 1zm0 1.5a3.5 3.5 0 110 7 3.5 3.5 0 010-7zm0 2a1.5 1.5 0 100 3 1.5 1.5 0 000-3z"/></svg>
+        I just booked an appointment
+      </button>
+      <button class="btn btn-ghost" id="check-btn">Refresh status</button>
+    </div>
+
+    <div class="footer">
+      <span class="footer-time" id="last-checked"></span>
+      <button class="footer-settings" id="settings-btn">Change token</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const OWNER    = 'amir-gutterman';
+const REPO     = 'cita-sanitaria-watcher';
+const WORKFLOW = 'activate.yml';
+const PAT_KEY  = 'cita_watcher_pat';
+
+const $ = id => document.getElementById(id);
+
+// ── Screen routing ──────────────────────────────────────────────
+function showSetup() {
+  $('setup').classList.remove('hidden');
+  $('main').classList.add('hidden');
+}
+function showMain() {
+  $('setup').classList.add('hidden');
+  $('main').classList.remove('hidden');
+}
+
+// ── PAT management ──────────────────────────────────────────────
+function getPat() { return localStorage.getItem(PAT_KEY) || ''; }
+function savePat(val) { localStorage.setItem(PAT_KEY, val.trim()); }
+
+$('save-pat-btn').addEventListener('click', () => {
+  const val = $('pat-input').value.trim();
+  if (!val) return;
+  savePat(val);
+  showMain();
+  fetchStatus();
+});
+
+$('settings-btn').addEventListener('click', () => {
+  $('pat-input').value = getPat();
+  showSetup();
+});
+
+// ── Status display ──────────────────────────────────────────────
+function setStatus(armed) {
+  const ring  = $('status-ring');
+  const label = $('status-label');
+  const desc  = $('status-desc');
+  const armBtn = $('arm-btn');
+
+  ring.className = 'status-ring ' + (armed === null ? 'unknown' : armed ? 'armed' : 'disarmed');
+
+  if (armed === true) {
+    label.textContent = 'Armed';
+    desc.textContent  = 'Watching for earlier slots. You\'ll get an email if something turns up.';
+    armBtn.disabled   = false;
+    armBtn.textContent = '✓  Already watching — arm again';
+  } else if (armed === false) {
+    label.textContent = 'Disarmed';
+    desc.textContent  = 'Tap the button below after you book a new appointment to start watching.';
+    armBtn.disabled   = false;
+    armBtn.innerHTML  = '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a5 5 0 100 10A5 5 0 008 1zm0 1.5a3.5 3.5 0 110 7 3.5 3.5 0 010-7zm0 2a1.5 1.5 0 100 3 1.5 1.5 0 000-3z"/></svg> I just booked an appointment';
+  } else {
+    label.textContent = 'Unknown';
+    desc.textContent  = 'Could not load state. Check your token or try refreshing.';
+    armBtn.disabled   = true;
+  }
+
+  const now = new Date();
+  $('last-checked').textContent = 'Checked ' + now.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+}
+
+async function fetchStatus() {
+  setStatus(null);
+  $('status-label').textContent = 'Checking…';
+  $('status-desc').textContent  = 'Fetching current watcher state.';
+  hideToast();
+  try {
+    // Use GitHub API to get state.json (avoids cache issues with raw URLs)
+    const pat = getPat();
+    const res = await fetch(
+      `https://api.github.com/repos/${OWNER}/${REPO}/contents/state.json`,
+      { headers: { Authorization: `Bearer ${pat}`, Accept: 'application/vnd.github.v3+json' } }
+    );
+    if (!res.ok) throw new Error(`GitHub API ${res.status}`);
+    const data = await res.json();
+    const content = JSON.parse(atob(data.content.replace(/\n/g,'')));
+    setStatus(!!content.armed);
+  } catch (e) {
+    setStatus(null);
+    showToast('Could not fetch status: ' + e.message, 'error');
+  }
+}
+
+// ── Toast ───────────────────────────────────────────────────────
+function showToast(msg, type='success') {
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = 'toast visible ' + type;
+}
+function hideToast() {
+  $('toast').className = 'toast';
+}
+
+// ── Arm action ──────────────────────────────────────────────────
+$('arm-btn').addEventListener('click', async () => {
+  const btn = $('arm-btn');
+  btn.disabled = true;
+  btn.textContent = 'Arming…';
+  hideToast();
+  try {
+    const pat = getPat();
+    const res = await fetch(
+      `https://api.github.com/repos/${OWNER}/${REPO}/actions/workflows/${WORKFLOW}/dispatches`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${pat}`,
+          Accept: 'application/vnd.github.v3+json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ ref: 'main' }),
+      }
+    );
+    if (res.status === 204) {
+      showToast('Watcher armed! It will check every 15 minutes and email you if an earlier slot appears.', 'success');
+      // Give GitHub a moment then refresh state
+      setTimeout(fetchStatus, 3000);
+    } else {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `HTTP ${res.status}`);
+    }
+  } catch (e) {
+    showToast('Failed to arm: ' + e.message, 'error');
+    btn.disabled = false;
+    btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a5 5 0 100 10A5 5 0 008 1zm0 1.5a3.5 3.5 0 110 7 3.5 3.5 0 010-7zm0 2a1.5 1.5 0 100 3 1.5 1.5 0 000-3z"/></svg> I just booked an appointment';
+  }
+});
+
+$('check-btn').addEventListener('click', fetchStatus);
+
+// ── Init ────────────────────────────────────────────────────────
+if (getPat()) {
+  showMain();
+  fetchStatus();
+} else {
+  showSetup();
+}
+</script>
+</body>
+</html>
