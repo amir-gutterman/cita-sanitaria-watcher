@@ -1,0 +1,22 @@
+name: Keep-alive (prevent scheduled workflow auto-disable)
+
+on:
+  schedule:
+    - cron: "0 3 1 * *"  # 03:00 UTC on the 1st of every month
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  keep-alive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Push empty commit to reset 60-day inactivity clock
+        run: |
+          git config user.name "cita-watcher-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git commit --allow-empty -m "keep-alive: reset 60-day inactivity clock [skip ci]"
+          git push
